@@ -1,0 +1,778 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конструктор аудиоплеера · Genially</title>
+<style>
+:root{color-scheme:dark;--text:#f5f3fc;--muted:#b7b2c9;--line:#39364c;--surface:#181629;--accent:#c5b4ff}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);background:radial-gradient(ellipse at 68% 0%,#292245 0,transparent 58%),#100e1b;font:15px/1.5 system-ui,sans-serif;min-height:100vh}
+main{width:min(1370px,100%);margin:auto;padding:36px clamp(15px,4vw,48px) 28px}
+header{margin-bottom:25px}
+header p{font-size:13px;font-weight:650;color:#c5b4ff;margin:0 0 6px}
+h1{font-size:clamp(28px,5vw,47px);letter-spacing:-.043em;line-height:1.04;margin:0}
+h2{font-size:17px;margin:0;line-height:1.25}
+.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);gap:17px;align-items:start}
+.panel{border:1px solid var(--line);border-radius:17px;background:var(--surface);min-width:0}
+.preview{overflow:hidden}
+.panel-head,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.panel-head{padding:13px 15px}
+.preview-body{--cell1:#29253d;--cell2:#231f33;background-color:#211b30;padding:clamp(8px,2.4vw,28px);display:grid;align-content:center;min-height:275px}
+.preview-body[data-ground=grid]{background:repeating-conic-gradient(var(--cell1) 0% 25%,var(--cell2) 0% 50%) 0 0/24px 24px}
+.preview-body[data-ground=light]{background:#e8e3f6}
+.settings{display:grid;gap:13px}
+.settings section,.export{padding:14px 15px}
+.stack{display:grid;gap:9px;margin-top:12px}
+.twin{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+label{display:block;color:var(--muted);font-size:13px}
+input,select,button,textarea{font:inherit}
+input,select,textarea{color:inherit}
+input:not([type=color],[type=checkbox],[type=range],[type=file]),textarea,select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#110f21}
+label :is(input:not([type=color],[type=checkbox],[type=file]),select){margin-top:3px}
+input[type=range],input[type=checkbox]{accent-color:var(--accent)}
+button,input[type=color],input[type=checkbox],select,summary{cursor:pointer}
+.editor-button{border:1px solid var(--line);border-radius:8px;background:#252139;color:var(--text);padding:7px 10px;font-size:13px;font-weight:650}
+.editor-button:disabled{opacity:.55}
+.editor-button:hover:not(:disabled){border-color:var(--accent)}
+.editor-button.primary{background:var(--accent);border-color:transparent;color:#211733;padding-inline:14px}
+.editor-button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.colors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.colors label{display:flex;align-items:center;gap:5px;font-size:12px}
+input[type=color]{height:26px;width:28px;flex:none;border:1px solid var(--line);border-radius:6px;padding:2px;background:#211e31}
+.preview-control{display:flex;align-items:center;gap:7px}
+.small,.status{color:var(--muted);font-size:12px;margin:0}
+.status{color:#d5c9ff;min-height:1.45em}
+.export{margin-top:16px}
+.actions{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 7px}
+details{margin-top:7px}
+summary{font-size:13px;color:var(--muted)}
+textarea{display:block;margin-top:7px;min-height:76px;resize:vertical;font:12px/1.45 ui-monospace,monospace}
+.check{display:flex;align-items:center;gap:5px}
+[hidden]{display:none!important}
+@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:370px){.colors{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<style id="playerStyle">.ap-root{width:100%;max-width:var(--ap-max,760px);margin-inline:auto;color:var(--ap-text,#f4f2ff);background:transparent;font:400 15px/1.35 system-ui,sans-serif;box-sizing:border-box;container-type:inline-size}
+.ap-root *{box-sizing:border-box}
+.ap-shell{display:grid;grid-template-columns:clamp(100px,27%,190px) minmax(0,1fr);align-items:center;gap:clamp(14px,4%,32px);width:100%;padding:10px 4px}
+.ap-cover{width:100%;aspect-ratio:1;border-radius:var(--ap-radius,18px);overflow:hidden;position:relative;background:linear-gradient(145deg,#defaff -10%,var(--ap-accent,#9acaff) 37%,#282044 125%);display:grid;place-items:center}
+.ap-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ap-disc{display:grid;place-items:center;width:66%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#fff3 0%,#fff3 1%,transparent 1.5%,transparent 7%),#22294ca0;box-shadow:0 4px 15px #10142655,inset 0 0 0 1px #fff3}
+.ap-disc:before{content:"";width:31%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#f2faff 0 14%,transparent 16%),var(--ap-accent);box-shadow:0 0 0 2px #fff3}
+.ap-right{min-width:0}
+.ap-name{margin:0;color:var(--ap-text);font-size:clamp(15px,3cqw,20px);line-height:1.2;font-weight:720;overflow-wrap:anywhere}
+.ap-meta{color:var(--ap-muted);font-size:12px;margin:4px 0 3px;min-height:1.35em}
+.ap-wave{width:100%;height:50px;display:flex;align-items:center;gap:clamp(1px,.55cqw,4px);overflow:hidden;margin:6px 0 4px}
+.ap-bar{height:var(--wave);background:var(--ap-muted);opacity:.48;flex:1;min-width:1px;border-radius:3px}
+.ap-bar.is-past{background:var(--ap-accent);opacity:1}
+.ap-root[data-playing=true] .ap-bar.is-current{background:var(--ap-accent);opacity:1;animation:ap-bar-pulse .48s ease-in-out infinite alternate}
+@keyframes ap-bar-pulse{from{transform:scaleY(.75)}to{transform:scaleY(1.13)}}
+@media(prefers-reduced-motion:reduce){.ap-root[data-playing=true] .ap-bar.is-current{animation:none}}
+.ap-root .ap-seek,.ap-root .ap-volume{width:100%;padding:0;cursor:pointer;accent-color:var(--ap-accent);margin:0;min-width:0}
+.ap-clock{display:flex;justify-content:space-between;color:var(--ap-muted);font-size:12px;font-variant-numeric:tabular-nums;margin:0 0 6px}
+.ap-actions,.ap-extra{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.ap-actions{max-width:460px;margin:auto}
+.ap-root button{color:var(--ap-controls);font:inherit;cursor:pointer;padding:0;border:1px solid transparent;background:transparent;box-shadow:none}
+.ap-root button:focus-visible,.ap-root input:focus-visible{outline:2px solid var(--ap-accent);outline-offset:3px}
+.ap-root button:disabled,.ap-root input:disabled{opacity:.42;cursor:default}
+.ap-root .ap-icon{width:clamp(28px,6cqw,38px);height:34px;border-radius:8px;display:grid;place-items:center;flex:none;position:relative}
+.ap-icon svg,.ap-list svg{width:17px;height:17px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.ap-root .ap-play{width:46px;height:46px;border-radius:50%;color:var(--ap-accent);border-color:var(--ap-accent)}
+.ap-play svg{width:21px;height:21px}
+.ap-root button:not(:disabled):hover,.ap-root button[aria-pressed=true],.ap-root button[aria-expanded=true]{color:var(--ap-accent);background:color-mix(in srgb,var(--ap-accent) 15%,transparent)}
+.ap-root button[aria-pressed=true]{border-color:var(--ap-accent)}
+.ap-skip-num{font-size:8px;position:absolute;right:2px;bottom:1px;color:inherit;pointer-events:none}
+.ap-extra{margin-top:7px;gap:7px;flex-wrap:wrap}
+.ap-root .ap-list,.ap-root .ap-rate{display:inline-flex;align-items:center;gap:6px;border-radius:7px;padding:4px 7px;font-size:12px}
+.ap-volume-wrap{display:flex;align-items:center;gap:4px;max-width:100px;margin-left:auto}
+.ap-root .ap-volume{width:56px}
+.ap-playlist{list-style:none;padding:4px;margin:7px 4px 2px;max-height:160px;overflow:auto;background:var(--ap-panel);border-radius:11px;border:1px solid color-mix(in srgb,var(--ap-accent) 28%,transparent)}
+.ap-playlist li{margin:0;padding:0}
+.ap-playlist button{display:flex;gap:10px;align-items:center;text-align:left;width:100%;padding:7px 9px;border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+.ap-playlist button[aria-current=true]{color:var(--ap-accent);font-weight:700}
+.ap-playlist .ap-index{font-variant-numeric:tabular-nums;color:var(--ap-muted);font-size:11px}
+.ap-message{color:var(--ap-text);font-size:12px;margin:6px 4px;overflow-wrap:anywhere}
+.ap-root [hidden]{display:none!important}
+.ap-root[data-layout=vertical] .ap-shell{display:flex;flex-direction:column;align-items:center;gap:10px}
+.ap-root[data-layout=vertical] .ap-cover{width:min(44%,160px)}
+.ap-root[data-layout=vertical] .ap-right{width:100%;max-width:480px}
+@container(max-width:425px){.ap-shell{grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:start}.ap-cover{margin-top:4px}.ap-wave{height:32px;gap:1px}.ap-root .ap-icon{width:25px;height:28px}.ap-root .ap-play{width:36px;height:36px}.ap-icon svg{width:14px;height:14px}.ap-play svg{width:17px;height:17px}.ap-actions{flex-wrap:wrap;justify-content:center}.ap-clock{margin-bottom:3px}.ap-volume-wrap{margin-left:0}}
+@container(max-width:300px){.ap-shell{display:flex;flex-direction:column;align-items:center;gap:7px}.ap-cover{width:min(38%,100px)}.ap-right{width:100%}}</style>
+</head>
+<body>
+<main>
+<header><p>Genially · HTML</p><h1>Конструктор аудиоплеера</h1></header>
+<div class="layout">
+  <section class="panel preview">
+    <div class="panel-head"><h2>Предпросмотр</h2><label class="preview-control">Подложка <select id="ground"><option value="grid">Прозрачная</option><option value="dark">Тёмная</option><option value="light">Светлая</option></select></label></div>
+    <div class="preview-body" id="previewBody" data-ground="grid"><div class="ap-root" id="preview"></div></div>
+  </section>
+  <div class="settings">
+    <section class="panel">
+      <h2>Аудиофайлы</h2>
+      <div class="stack">
+        <label>Репозиторий или папка GitHub<input id="repo" type="url" autocomplete="off" spellcheck="false"></label>
+        <div class="row"><button id="loadRepo" class="editor-button" type="button">Загрузить папки</button><span class="small" id="trackCount"></span></div>
+        <label>Папка<select id="folder"></select></label>
+        <p class="status" id="repoStatus" role="status"></p>
+        <details><summary>Добавить прямые ссылки на аудио</summary>
+          <textarea id="links" spellcheck="false" aria-label="Прямые ссылки на аудио" placeholder="По одной HTTPS-ссылке на строку&#10;Или: Название | https://…"></textarea>
+          <button type="button" class="editor-button" id="applyLinks">Использовать этот список</button>
+        </details>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Оформление</h2>
+      <div class="stack">
+        <div class="twin">
+          <label>Язык плеера<select id="lang"><option value="ru">Русский</option><option value="en">English</option></select></label>
+          <label>Компоновка<select id="layout"><option value="horizontal">Обложка слева</option><option value="vertical">Обложка сверху</option></select></label>
+          <label>Форма обложки<select id="shape"><option value="rounded">Скруглённая</option><option value="round">Круглая</option><option value="square">Квадратная</option></select></label>
+          <label>Ширина, до <output id="widthValue"></output><input id="width" type="range" min="280" max="1040" step="10"></label>
+        </div>
+        <label>Цветовая схема<select id="preset"><option value="">Свои цвета</option><option value="ice">Ледяное сияние</option><option value="witch">Witchy’s School</option><option value="ink">Тёмный текст для светлого слайда</option></select></label>
+        <div class="colors">
+          <label><input id="accent" type="color">Акцент</label><label><input id="text" type="color">Текст</label>
+          <label><input id="controls" type="color">Кнопки</label><label><input id="muted" type="color">Волна и время</label>
+          <label><input id="panel" type="color">Фон списка</label>
+        </div>
+        <label>Обложка по ссылке<input id="coverUrl" type="url" placeholder="https://…" autocomplete="off"></label>
+        <div class="row"><button type="button" class="editor-button" id="chooseCover">Загрузить обложку</button><button type="button" class="editor-button" id="removeCover">Убрать</button></div>
+        <input id="coverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <label class="check"><input id="shuffle" type="checkbox">Случайный порядок при открытии</label>
+      </div>
+    </section>
+  </div>
+</div>
+<section class="panel export">
+  <h2>Экспорт для Genially</h2>
+  <div class="actions">
+    <button id="copy" type="button" class="editor-button primary">Копировать код div + script</button>
+    <button id="download" type="button" class="editor-button">Скачать HTML плеера</button>
+  </div>
+  <p class="status" id="status" role="status"></p>
+  <details id="codeBox"><summary>Показать код</summary><textarea id="code" readonly spellcheck="false" aria-label="Код плеера"></textarea></details>
+</section>
+</main>
+<script>
+function mountAudioPlayer(root, initial) {
+  const ui = {
+    ru:{player:'Аудиоплеер',empty:'Добавьте аудиофайлы',play:'Воспроизвести',pause:'Пауза',prev:'Предыдущий трек',next:'Следующий трек',back:'Назад на 10 секунд',forward:'Вперёд на 10 секунд',shuffle:'Случайный порядок',repeat:'Повтор трека',playlist:'Плейлист',position:'Позиция воспроизведения',volume:'Громкость',mute:'Выключить звук',unmute:'Включить звук',rate:'Скорость воспроизведения',error:'Не удалось воспроизвести файл. Проверьте ссылку и доступ к аудио.'},
+    en:{player:'Audio player',empty:'Add audio files',play:'Play',pause:'Pause',prev:'Previous track',next:'Next track',back:'Back 10 seconds',forward:'Forward 10 seconds',shuffle:'Shuffle',repeat:'Repeat track',playlist:'Playlist',position:'Playback position',volume:'Volume',mute:'Mute',unmute:'Unmute',rate:'Playback speed',error:'The track could not play. Check the audio link and its permissions.'}
+  };
+  const icons = {
+    play:'<path d="M8 5l12 7-12 7z" fill="currentColor" stroke="none"/>',
+    pause:'<path d="M9 5v14m6-14v14" stroke-width="2.7"/>',
+    prev:'<path d="M5 5v14m13-13L7 12l11 6z" fill="currentColor"/>',
+    next:'<path d="M19 5v14M6 6l11 6-11 6z" fill="currentColor"/>',
+    back:'<path d="M4 10a8 8 0 1 1 1 7M4 10V4m0 6h6"/>',
+    forward:'<path d="M20 10a8 8 0 1 0-1 7m1-7V4m0 6h-6"/>',
+    shuffle:'<path d="M3 7h3c4 0 6 10 11 10h4m-4-4 4 4-4 4M3 17h3c2 0 4-3 6-6 2-3 3-4 5-4h4m-4-4 4 4-4 4"/>',
+    repeat:'<path d="M4 10V7h15m-4-4 4 4-4 4m5 3v3H5m4-4-4 4 4 4"/>',
+    playlist:'<path d="M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1"/>',
+    mute:'<path d="M3 10v4h4l5 4V6l-5 4zm13 0 5 5m0-5-5 5"/>',
+    unmute:'<path d="M3 10v4h4l5 4V6l-5 4zm13-1a5 5 0 0 1 0 6m2-8a8 8 0 0 1 0 10"/>'
+  };
+  const icon = key => '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[key] + '</svg>';
+  root.innerHTML = `
+    <div class="ap-shell">
+      <div class="ap-cover" aria-hidden="true"><div class="ap-disc"></div><img alt="" hidden></div>
+      <div class="ap-right">
+        <p class="ap-name" aria-live="polite"></p><p class="ap-meta"></p>
+        <div class="ap-wave" aria-hidden="true"></div>
+        <input type="range" class="ap-seek" min="0" max="1000" value="0">
+        <div class="ap-clock"><span>0:00</span><span>0:00</span></div>
+        <div class="ap-actions"></div>
+        <div class="ap-extra">
+          <button type="button" class="ap-list" aria-expanded="false"></button>
+          <button type="button" class="ap-rate">1×</button>
+          <div class="ap-volume-wrap"><button type="button" class="ap-icon ap-mute"></button><input type="range" class="ap-volume" min="0" max="1" step=".01" value="1"></div>
+        </div>
+      </div>
+    </div>
+    <ol class="ap-playlist" hidden></ol>
+    <p class="ap-message" role="status" hidden></p>
+    <audio preload="metadata"></audio>`;
+  const $ = selector => root.querySelector(selector);
+  const audio = $('audio');
+  const cover = $('.ap-cover img');
+  const seek = $('.ap-seek');
+  const volume = $('.ap-volume');
+  const playlist = $('.ap-playlist');
+  const listButton = $('.ap-list');
+  const rateButton = $('.ap-rate');
+  const muteButton = $('.ap-mute');
+  const message = $('.ap-message');
+  const clock = $('.ap-clock').children;
+  const actionButtons = {};
+  const actions = ['shuffle','prev','back','play','forward','next','repeat'];
+  const rates = [.75,1,1.25,1.5,2];
+  const barCount = 53;
+  const bars = Array.from({length:barCount},(_,i) => {
+    const bar = document.createElement('span');
+    bar.className = 'ap-bar';
+    bar.style.setProperty('--wave',(20+Math.abs(Math.sin(i*3.47)*Math.cos(i*.32))*67)+'%');
+    $('.ap-wave').append(bar);
+    return bar;
+  });
+  let config, words, index = 0, rateIndex = 1;
+  let shuffle = false, repeat = false, failed = false;
+  let upcoming = [], history = [], trackButtons = [];
+
+  function label(element,text) {
+    element.setAttribute('aria-label',text);
+    element.title = text;
+  }
+
+  for (const key of actions) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ap-icon' + (key === 'play' ? ' ap-play' : '');
+    if (key === 'shuffle' || key === 'repeat') button.setAttribute('aria-pressed','false');
+    button.innerHTML = icon(key) + (key === 'back' || key === 'forward' ? '<span aria-hidden="true" class="ap-skip-num">10</span>' : '');
+    $('.ap-actions').append(button);
+    actionButtons[key] = button;
+  }
+
+  function clockText(seconds) {
+    const whole = Math.max(0,Math.floor(seconds || 0));
+    return Math.floor(whole/60) + ':' + String(whole%60).padStart(2,'0');
+  }
+
+  function showTime() {
+    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    const ratio = duration ? Math.min(1,audio.currentTime/duration) : 0;
+    seek.disabled = !duration;
+    seek.value = String(Math.round(ratio*1000));
+    seek.setAttribute('aria-valuetext',clockText(audio.currentTime) + ' / ' + clockText(duration));
+    clock[0].textContent = clockText(audio.currentTime);
+    clock[1].textContent = clockText(duration);
+    const currentBar = Math.min(barCount-1,Math.floor(ratio*barCount));
+    bars.forEach((bar,i) => {
+      bar.classList.toggle('is-past',(i+.3)/barCount <= ratio);
+      bar.classList.toggle('is-current',i===currentBar);
+    });
+  }
+
+  function showPlay() {
+    const key = audio.paused || audio.ended ? 'play' : 'pause';
+    root.dataset.playing = String(key === 'pause');
+    actionButtons.play.innerHTML = icon(key);
+    label(actionButtons.play,words[key]);
+  }
+
+  function showVolume() {
+    muteButton.innerHTML = icon(audio.muted ? 'mute' : 'unmute');
+    label(muteButton,words[audio.muted ? 'unmute' : 'mute']);
+  }
+
+  function showTrack() {
+    const track = config.tracks[index];
+    $('.ap-name').textContent = track ? track.title : words.empty;
+    $('.ap-meta').textContent = track ? (index+1) + ' / ' + config.tracks.length : '';
+    trackButtons.forEach((button,i) => button.setAttribute('aria-current',String(i===index)));
+    for (const key of ['play','back','forward','repeat']) actionButtons[key].disabled = !track;
+    for (const key of ['prev','next','shuffle']) actionButtons[key].disabled = config.tracks.length <= 1;
+    listButton.disabled = !track;
+    message.textContent = failed ? words.error : '';
+    message.hidden = !failed;
+  }
+
+  function showCover() {
+    cover.hidden = !config.cover;
+    if (config.cover && cover.getAttribute('src') !== config.cover) cover.src = config.cover;
+    if (!config.cover) cover.removeAttribute('src');
+  }
+
+  function updateList() {
+    trackButtons = [];
+    playlist.replaceChildren();
+    config.tracks.forEach((track,i) => {
+      const row = document.createElement('li');
+      const button = document.createElement('button');
+      const number = document.createElement('span');
+      number.className = 'ap-index';
+      number.textContent = String(i+1).padStart(2,'0');
+      button.type = 'button';
+      button.append(number, document.createTextNode(track.title));
+      button.addEventListener('click',() => {
+        if (shuffle) {
+          shuffleOrder(i);
+          history = [];
+        }
+        load(i,true);
+      });
+      row.append(button);
+      playlist.append(row);
+      trackButtons.push(button);
+    });
+  }
+
+  async function play() {
+    if (!config.tracks[index]) return;
+    const source = audio.src;
+    try {
+      await audio.play();
+      if (source !== audio.src) return;
+      failed = false;
+    } catch (error) {
+      if (source !== audio.src || error.name === 'AbortError') return;
+      failed = true;
+    }
+    showTrack();
+    showPlay();
+  }
+
+  function load(nextIndex, autoplay) {
+    index = nextIndex;
+    failed = false;
+    audio.pause();
+    const track = config.tracks[index];
+    if (track) audio.src = track.url;
+    else audio.removeAttribute('src');
+    audio.load();
+    audio.playbackRate = rates[rateIndex];
+    showTrack();
+    showTime();
+    showPlay();
+    if (autoplay && track) void play();
+  }
+
+  function shuffleOrder(exclude) {
+    upcoming = config.tracks.map((_,i)=>i).filter(i=>i!==exclude);
+    for (let i=upcoming.length-1;i>0;i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [upcoming[i],upcoming[j]] = [upcoming[j],upcoming[i]];
+    }
+  }
+
+  function next(automatic = false) {
+    const count = config.tracks.length;
+    if (count < 2) return;
+    if (shuffle) {
+      if (!upcoming.length) {
+        if (automatic) return;
+        shuffleOrder(index);
+      }
+      history.push(index);
+      if (history.length > count) history.shift();
+      load(upcoming.shift(),automatic || !audio.paused);
+    } else if (!automatic || index < count-1) {
+      load((index+1)%count,automatic || !audio.paused);
+    }
+  }
+
+  function previous() {
+    if (audio.currentTime > 3) {
+      audio.currentTime = 0;
+      return;
+    }
+    if (shuffle) {
+      if (!history.length) return;
+      upcoming.unshift(index);
+      load(history.pop(),!audio.paused);
+    } else if (config.tracks.length > 1) {
+      load((index+config.tracks.length-1)%config.tracks.length,!audio.paused);
+    }
+  }
+
+  function skip(delta) {
+    if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration,Math.max(0,audio.currentTime+delta));
+  }
+
+  function update(nextConfig) {
+    const listChanged = !config || JSON.stringify(config.tracks) !== JSON.stringify(nextConfig.tracks);
+    const shuffleChanged = !config || config.shuffle !== nextConfig.shuffle;
+    config = nextConfig;
+    words = ui[config.lang] || ui.ru;
+    root.setAttribute('lang',config.lang);
+    root.setAttribute('role','region');
+    root.setAttribute('aria-label',words.player);
+    root.dataset.layout = config.layout;
+    for (const key of ['accent','text','muted','controls','panel']) root.style.setProperty('--ap-'+key,config[key]);
+    root.style.setProperty('--ap-max',config.width+'px');
+    root.style.setProperty('--ap-radius',config.shape === 'round' ? '50%' : config.shape === 'square' ? '3px' : '18px');
+    for (const key of actions) label(actionButtons[key],words[key]);
+    label(seek,words.position);
+    label(volume,words.volume);
+    label(rateButton,words.rate);
+    listButton.innerHTML = icon('playlist') + ' ' + words.playlist;
+    label(listButton,words.playlist);
+    showCover();
+    if (shuffleChanged) shuffle = config.shuffle;
+    actionButtons.shuffle.setAttribute('aria-pressed',String(shuffle));
+    if (listChanged) {
+      updateList();
+      load(0,false);
+    }
+    if (listChanged || shuffleChanged) {
+      shuffleOrder(index);
+      history = [];
+    }
+    showTrack();
+    showPlay();
+    showVolume();
+  }
+
+  actionButtons.play.addEventListener('click',() => {
+    if (audio.paused) void play();
+    else audio.pause();
+  });
+  actionButtons.next.addEventListener('click',()=>next());
+  actionButtons.prev.addEventListener('click',previous);
+  actionButtons.back.addEventListener('click',()=>skip(-10));
+  actionButtons.forward.addEventListener('click',()=>skip(10));
+  actionButtons.shuffle.addEventListener('click',() => {
+    shuffle = !shuffle;
+    shuffleOrder(index);
+    history = [];
+    actionButtons.shuffle.setAttribute('aria-pressed',String(shuffle));
+  });
+  actionButtons.repeat.addEventListener('click',() => {
+    repeat = !repeat;
+    audio.loop = repeat;
+    actionButtons.repeat.setAttribute('aria-pressed',String(repeat));
+  });
+  listButton.addEventListener('click',() => {
+    playlist.hidden = !playlist.hidden;
+    listButton.setAttribute('aria-expanded',String(!playlist.hidden));
+  });
+  rateButton.addEventListener('click',() => {
+    rateIndex = (rateIndex+1)%rates.length;
+    audio.playbackRate = rates[rateIndex];
+    rateButton.textContent = rates[rateIndex]+'×';
+  });
+  muteButton.addEventListener('click',()=>{audio.muted = !audio.muted;});
+  volume.addEventListener('input',()=>{
+    audio.volume = Number(volume.value);
+    audio.muted = false;
+  });
+  seek.addEventListener('input',() => {
+    if (Number.isFinite(audio.duration)) audio.currentTime = audio.duration*Number(seek.value)/1000;
+  });
+  for (const name of ['loadedmetadata','durationchange','timeupdate','seeked','emptied']) audio.addEventListener(name,showTime);
+  audio.addEventListener('play',showPlay);
+  audio.addEventListener('pause',showPlay);
+  audio.addEventListener('volumechange',showVolume);
+  audio.addEventListener('error',()=>{
+    if (!config.tracks[index]) return;
+    failed = true;
+    showTrack();
+    showPlay();
+  });
+  audio.addEventListener('ended',()=>{showPlay();next(true);});
+  cover.addEventListener('load',()=>{cover.hidden = !config.cover;});
+  cover.addEventListener('error',()=>{cover.hidden = true;});
+  update(initial);
+  return {update};
+}
+const $ = id => document.getElementById(id);
+const defaultRepo = 'https://github.com/galina623/audioplayer';
+const defaultNames = ['Spot4 - CD1 (15).mp3','Spot4 - CD1 (16).mp3'];
+const trackTitle = name => name.replace(/\.[^.]+$/,'');
+const defaultTracks = defaultNames.map(name=>({title:trackTitle(name),url:'https://raw.githubusercontent.com/galina623/audioplayer/main/'+encodeURIComponent(name)}));
+const presets = {
+  ice:{accent:'#8eccff',text:'#f7f5ff',controls:'#eceaff',muted:'#b3b0c9',panel:'#211c35'},
+  witch:{accent:'#ffd477',text:'#fff1d2',controls:'#ece0ff',muted:'#83d8d0',panel:'#24213e'},
+  ink:{accent:'#315ec7',text:'#241f39',controls:'#2f2846',muted:'#5b5374',panel:'#f0ebfe'}
+};
+const defaults = {lang:'ru',layout:'horizontal',shape:'rounded',width:740,shuffle:false,cover:'',...presets.ice};
+const audioPattern = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm|mp4)$/i;
+const storageKey = 'genially-audio-player-studio-v1';
+const sort = new Intl.Collator('ru',{numeric:true,sensitivity:'base'});
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch {}
+let tracks = Array.isArray(saved.tracks) ? saved.tracks.filter(t=>t && typeof t.title === 'string' && https(t.url)) : defaultTracks;
+let folder = typeof saved.folder === 'string' ? saved.folder : '';
+let folders = new Map([[folder,tracks]]);
+let cover = safeCover(saved.config?.cover);
+let config = {...defaults,...saved.config,cover,tracks};
+let request = 0, imageRequest = 0;
+const widgetKey = 'ap-' + Math.random().toString(36).slice(2,10);
+
+function https(value) {
+  if (typeof value !== 'string' || !value) return '';
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
+
+function safeCover(value) {
+  return typeof value === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(value) ? value : https(value);
+}
+
+function parseRepo(value) {
+  const clean = https(value.trim());
+  if (!clean) throw new Error('Вставьте HTTPS-ссылку на репозиторий или папку GitHub.');
+  const url = new URL(clean);
+  if (url.hostname !== 'github.com') throw new Error('Нужна ссылка с github.com.');
+  const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  const [owner, label, mode, ref, ...path] = parts;
+  const repo = label?.replace(/\.git$/i,'');
+  if (!owner || !repo || !/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo) || (mode && mode!=='tree')) {
+    throw new Error('Откройте репозиторий или нужную папку на GitHub и скопируйте адрес.');
+  }
+  return {owner,repo,ref,urlRef:url.searchParams.get('ref'),folder:path.join('/')};
+}
+
+const segment = value => encodeURIComponent(value).replace(/[!'()*]/g,char=>'%'+char.charCodeAt(0).toString(16).toUpperCase());
+const filePath = path => path.split('/').map(segment).join('/');
+
+async function github(url) {
+  const response = await fetch(url,{headers:{Accept:'application/vnd.github+json'}});
+  if ([403,429].includes(response.status)) throw new Error('GitHub ограничил запросы. Попробуйте позже или добавьте прямые ссылки.');
+  if (response.status === 404) throw new Error('GitHub не нашёл эту папку или репозиторий. Проверьте ссылку и открытый доступ.');
+  if (!response.ok) throw new Error('GitHub сейчас не отвечает.');
+  return response.json();
+}
+
+function setFolderList() {
+  $('folder').replaceChildren();
+  for (const [path,items] of [...folders].sort(([a],[b])=>sort.compare(a,b))) {
+    const option = document.createElement('option');
+    option.value = path;
+    option.textContent = (path || 'Корень репозитория') + ' · ' + items.length;
+    $('folder').append(option);
+  }
+  $('folder').value = folder;
+}
+
+async function loadRepo() {
+  const token = ++request;
+  $('loadRepo').disabled = true;
+  $('repoStatus').textContent = 'Загружаю список с GitHub…';
+  try {
+    const selected = parseRepo($('repo').value);
+    const base = 'https://api.github.com/repos/'+segment(selected.owner)+'/'+segment(selected.repo);
+    let branch = selected.urlRef || selected.ref;
+    if (!branch) branch = (await github(base)).default_branch;
+    if (!branch) throw new Error('В репозитории пока нет файлов.');
+    const tree = await github(base+'/git/trees/'+segment(branch)+'?recursive=1');
+    if (tree.truncated) throw new Error('GitHub прислал неполный список. Добавьте прямые ссылки на нужные файлы.');
+    const found = new Map();
+    const prefix = 'https://raw.githubusercontent.com/'+segment(selected.owner)+'/'+segment(selected.repo)+'/'+segment(branch)+'/';
+    for (const entry of tree.tree || []) {
+      if (entry.type !== 'blob' || !audioPattern.test(entry.path)) continue;
+      const split = entry.path.lastIndexOf('/');
+      const path = split < 0 ? '' : entry.path.slice(0,split);
+      const name = entry.path.slice(split+1);
+      if (!found.has(path)) found.set(path,[]);
+      found.get(path).push({title:trackTitle(name),url:prefix+filePath(entry.path)});
+    }
+    if (token !== request) return;
+    if (!found.size) throw new Error('В репозитории пока нет поддерживаемых аудиофайлов.');
+    found.forEach(items=>items.sort((a,b)=>sort.compare(a.title,b.title)));
+    folders = found;
+    const asked = selected.folder || folder;
+    folder = found.has(asked) ? asked : [...found.keys()].sort(sort.compare)[0];
+    tracks = found.get(folder);
+    $('repoStatus').textContent = (selected.folder && selected.folder !== folder)
+      ? 'В указанной папке нет аудио. Выбрана первая папка с треками.'
+      : 'Папки и треки загружены.';
+    setFolderList();
+    apply();
+  } catch (error) {
+    if (token !== request) return;
+    $('repoStatus').textContent = error instanceof TypeError
+      ? 'Не удалось соединиться с GitHub. Можно добавить прямые ссылки.'
+      : error.message;
+  } finally {
+    if (token === request) $('loadRepo').disabled = false;
+  }
+}
+
+function currentConfig() {
+  const settings = {tracks,cover};
+  for (const key of ['lang','layout','shape','accent','text','muted','controls','panel']) settings[key] = $(key).value;
+  settings.width = Number($('width').value);
+  settings.shuffle = $('shuffle').checked;
+  return settings;
+}
+
+function safeJSON(value) {
+  return JSON.stringify(value).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
+}
+
+function embedCode(settings) {
+  const key = widgetKey;
+  return `<div class="ap-root" data-ap-key="${key}">
+<style>
+${$('playerStyle').textContent.trim()}
+</style>
+<script>
+(() => {
+  const selector = '[data-ap-key="${key}"]';
+  const current = document.currentScript;
+  const root = current?.closest(selector) || [...document.querySelectorAll(selector)].find(node => !node.dataset.apMounted);
+  if (!root || root.dataset.apMounted) return;
+  root.dataset.apMounted = 'true';
+  const styles = root.querySelector('style');
+  (${mountAudioPlayer.toString()})(root,${safeJSON(settings)});
+  if (styles) root.prepend(styles);
+})();
+<\/script>
+</div>`;
+}
+
+function updateCode() {
+  $('code').value = tracks.length ? embedCode(config) : '';
+}
+
+function apply() {
+  config = currentConfig();
+  preview.update(config);
+  $('widthValue').value = config.width+' px';
+  $('trackCount').textContent = 'Файлов: '+tracks.length;
+  $('status').textContent = '';
+  if ($('codeBox').open) updateCode();
+  try { localStorage.setItem(storageKey,JSON.stringify({repo:$('repo').value,folder,tracks,config:{...config,tracks:undefined}})); } catch {}
+}
+
+function checkExport() {
+  if (tracks.length) return true;
+  $('status').textContent = 'Сначала добавьте хотя бы один трек.';
+  return false;
+}
+
+async function copyCode() {
+  if (!checkExport()) return;
+  updateCode();
+  try {
+    await navigator.clipboard.writeText($('code').value);
+    $('status').textContent = 'Код скопирован.';
+  } catch {
+    $('codeBox').open = true;
+    $('code').focus();
+    $('code').select();
+    let copied = false;
+    try { copied = Boolean(document.execCommand?.('copy')); } catch {}
+    $('status').textContent = copied ? 'Код скопирован.' : 'Код выделен. Нажмите Ctrl+C.';
+  }
+}
+
+function downloadPlayer() {
+  if (!checkExport()) return;
+  const code = '<!doctype html><html lang="'+config.lang+'"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audio Player</title><style>body{margin:0;background:transparent}</style><body>'+embedCode(config)+'</body></html>';
+  const url = URL.createObjectURL(new Blob([code],{type:'text/html;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'Genially_Audio_Player.html';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+  $('status').textContent = 'HTML подготовлен к скачиванию.';
+}
+
+$('repo').value = typeof saved.repo === 'string' ? saved.repo : defaultRepo;
+for (const key of ['lang','layout','shape','accent','text','muted','controls','panel','width']) $(key).value = config[key];
+$('shuffle').checked = Boolean(config.shuffle);
+$('coverUrl').value = https(cover);
+setFolderList();
+config = currentConfig();
+const preview = mountAudioPlayer($('preview'),config);
+apply();
+
+for (const key of ['lang','layout','shape','accent','text','muted','controls','panel','width','shuffle']) {
+  $(key).addEventListener('input',()=>{
+    if (key in presets.ice) $('preset').value = '';
+    apply();
+  });
+}
+
+$('preset').addEventListener('change',()=>{
+  const colors = presets[$('preset').value];
+  if (!colors) return;
+  for (const [key,value] of Object.entries(colors)) $(key).value = value;
+  apply();
+});
+$('folder').addEventListener('change',()=>{
+  folder = $('folder').value;
+  tracks = folders.get(folder) || [];
+  apply();
+});
+$('loadRepo').addEventListener('click',loadRepo);
+$('repo').addEventListener('input',()=>{
+  request++;
+  $('loadRepo').disabled = false;
+  $('repoStatus').textContent = '';
+});
+$('applyLinks').addEventListener('click',()=>{
+  const raw = $('links').value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  const parsed = raw.map(line=>{
+    const separator = line.indexOf('|');
+    const url = https(separator<0 ? line : line.slice(separator+1).trim());
+    if (!url) return null;
+    const basename = new URL(url).pathname.split('/').pop();
+    let name = basename || 'Audio';
+    try { name = decodeURIComponent(name); } catch {}
+    const explicit = separator<0 ? '' : line.slice(0,separator).trim();
+    return {title:explicit || trackTitle(name),url};
+  });
+  if (!raw.length || parsed.some(item=>!item)) {
+    $('repoStatus').textContent = 'Укажите действительную HTTPS-ссылку в каждой строке.';
+    return;
+  }
+  request++;
+  $('loadRepo').disabled = false;
+  folder = 'Прямые ссылки';
+  tracks = parsed;
+  folders.set(folder,tracks);
+  setFolderList();
+  $('repoStatus').textContent = 'Используются ссылки из вашего списка.';
+  apply();
+});
+$('ground').addEventListener('change',()=>{$('previewBody').dataset.ground = $('ground').value;});
+$('coverUrl').addEventListener('change',()=>{
+  imageRequest++;
+  const candidate = $('coverUrl').value.trim();
+  if (candidate && !https(candidate)) {
+    $('status').textContent = 'Для обложки нужна прямая HTTPS-ссылка.';
+    return;
+  }
+  cover = https(candidate);
+  apply();
+});
+$('chooseCover').addEventListener('click',()=>$('coverFile').click());
+$('coverFile').addEventListener('change',()=>{
+  const file = $('coverFile').files[0];
+  $('coverFile').value = '';
+  if (!file) return;
+  const token = ++imageRequest;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = ()=>{
+    URL.revokeObjectURL(url);
+    if (token !== imageRequest) return;
+    try {
+      const resize = Math.min(1,600/Math.max(img.naturalWidth,img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1,Math.round(img.naturalWidth*resize));
+      canvas.height = Math.max(1,Math.round(img.naturalHeight*resize));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      cover = canvas.toDataURL('image/webp',.86);
+      $('coverUrl').value = '';
+      apply();
+      $('status').textContent = 'Обложка добавлена в предпросмотр и код плеера.';
+    } catch { $('status').textContent = 'Не удалось обработать картинку.'; }
+  };
+  img.onerror = ()=>{
+    URL.revokeObjectURL(url);
+    if (token === imageRequest) $('status').textContent = 'Не удалось открыть картинку.';
+  };
+  img.src = url;
+});
+$('removeCover').addEventListener('click',()=>{
+  imageRequest++;
+  cover = '';
+  $('coverUrl').value = '';
+  apply();
+});
+$('copy').addEventListener('click',copyCode);
+$('download').addEventListener('click',downloadPlayer);
+$('codeBox').addEventListener('toggle',()=>{if ($('codeBox').open) updateCode();});
+</script>
+</body>
+</html>
