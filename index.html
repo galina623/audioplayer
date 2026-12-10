@@ -50,6 +50,12 @@ details{margin-top:7px}
 summary{font-size:13px;color:var(--muted)}
 textarea{display:block;margin-top:7px;min-height:76px;resize:vertical;font:12px/1.45 ui-monospace,monospace}
 .check{display:flex;align-items:center;gap:5px}
+.ap-standalone{padding:10px;overflow-wrap:anywhere}
+html[data-ap-standalone]{background:transparent}
+html[data-ap-standalone] body{min-height:0;background:transparent}
+html[data-ap-standalone] main{display:none}
+html[data-ap-standalone] .ap-standalone{display:block}
+.ap-standalone{display:none}
 [hidden]{display:none!important}
 @media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:370px){.colors{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -225,6 +231,9 @@ textarea{display:block;margin-top:7px;min-height:76px;resize:vertical;font:12px/
   .ap-play svg{width:calc(17 * var(--ap-unit));height:calc(17 * var(--ap-unit))}
 }
 @container(max-width:300px){.ap-cover{width:min(43%,calc(107 * var(--ap-unit)))}}</style>
+<script>
+if (new URLSearchParams(location.search).has('ap')) document.documentElement.dataset.apStandalone = 'true';
+</script>
 </head>
 <body>
 <main>
@@ -278,12 +287,19 @@ textarea{display:block;margin-top:7px;min-height:76px;resize:vertical;font:12px/
   <h2>Экспорт для Genially</h2>
   <div class="actions">
     <button id="copy" type="button" class="editor-button primary">Копировать код div + script</button>
+    <button id="copyFrame" type="button" class="editor-button">Копировать HTTPS-iframe</button>
     <button id="download" type="button" class="editor-button">Скачать HTML плеера</button>
   </div>
   <p class="status" id="status" role="status"></p>
+  <details id="iframeOptions">
+    <summary>Ссылка для HTTPS-iframe</summary>
+    <p class="small">Из опубликованного конструктора iframe создаётся сразу. Для длинного плейлиста или обложки с компьютера скачайте player.html, опубликуйте его и вставьте сюда HTTPS-ссылку на файл.</p>
+    <label>Опубликованный HTML плеера<input id="playerUrl" type="url" autocomplete="off" placeholder="https://galina623.github.io/audioplayer/player.html"></label>
+  </details>
   <details id="codeBox"><summary>Показать код</summary><textarea id="code" readonly spellcheck="false" aria-label="Код плеера"></textarea></details>
 </section>
 </main>
+<div class="ap-standalone"><div class="ap-root" id="framePlayer"></div><p id="frameMessage" hidden role="status">Не удалось загрузить настройки аудиоплеера.</p></div>
 <script>
 function mountAudioPlayer(root, initial) {
   const ui = {
@@ -615,21 +631,6 @@ const presets = {
 };
 const defaults = {lang:'ru',layout:'horizontal',shape:'oval',width:740,scale:100,borderColor:'#dfba78',borderWidth:2,shuffle:false,cover:witchCover,...presets.witch};
 const audioPattern = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm|mp4)$/i;
-const storageKey = 'genially-audio-player-studio-v1';
-const sort = new Intl.Collator('ru',{numeric:true,sensitivity:'base'});
-let saved = {};
-try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch {}
-let tracks = Array.isArray(saved.tracks) ? saved.tracks.filter(t=>t && typeof t.title === 'string' && https(t.url)) : defaultTracks;
-let folder = typeof saved.folder === 'string' ? saved.folder : '';
-let folders = new Map([[folder,tracks]]);
-const hasScale = Number.isFinite(saved.config?.scale);
-let cover = safeCover(saved.config?.cover);
-if (!hasScale && !cover) cover = witchCover;
-let config = {...defaults,...saved.config,cover,tracks};
-if (!hasScale) config.shape = 'oval';
-let request = 0, imageRequest = 0;
-const widgetKey = 'ap-' + Math.random().toString(36).slice(2,10);
-
 function https(value) {
   if (typeof value !== 'string' || !value) return '';
   try {
@@ -642,286 +643,380 @@ function safeCover(value) {
   return typeof value === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(value) ? value : https(value);
 }
 
-function parseRepo(value) {
-  const clean = https(value.trim());
-  if (!clean) throw new Error('Вставьте HTTPS-ссылку на репозиторий или папку GitHub.');
-  const url = new URL(clean);
-  if (url.hostname !== 'github.com') throw new Error('Нужна ссылка с github.com.');
-  const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-  const [owner, label, mode, ref, ...path] = parts;
-  const repo = label?.replace(/\.git$/i,'');
-  if (!owner || !repo || !/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo) || (mode && mode!=='tree')) {
-    throw new Error('Откройте репозиторий или нужную папку на GitHub и скопируйте адрес.');
+const iframeUrlLengthLimit = 2000;
+
+function readFrameConfig(value) {
+  const input = JSON.parse(value);
+  if (!input || !Array.isArray(input.tracks)) throw new Error('Invalid playlist');
+  const tracks = input.tracks.flatMap(track => {
+    const url = https(track?.url);
+    return url && typeof track.title === 'string' ? [{url,title:track.title}] : [];
+  });
+  const result = {...defaults,tracks};
+  for (const key of ['accent','text','muted','controls','panel','borderColor']) {
+    if (typeof input[key] === 'string' && /^#[0-9a-f]{6}$/i.test(input[key])) result[key] = input[key];
   }
-  return {owner,repo,ref,urlRef:url.searchParams.get('ref'),folder:path.join('/')};
-}
-
-const segment = value => encodeURIComponent(value).replace(/[!'()*]/g,char=>'%'+char.charCodeAt(0).toString(16).toUpperCase());
-const filePath = path => path.split('/').map(segment).join('/');
-
-async function github(url) {
-  const response = await fetch(url,{headers:{Accept:'application/vnd.github+json'}});
-  if ([403,429].includes(response.status)) throw new Error('GitHub ограничил запросы. Попробуйте позже или добавьте прямые ссылки.');
-  if (response.status === 404) throw new Error('GitHub не нашёл эту папку или репозиторий. Проверьте ссылку и открытый доступ.');
-  if (!response.ok) throw new Error('GitHub сейчас не отвечает.');
-  return response.json();
-}
-
-function setFolderList() {
-  $('folder').replaceChildren();
-  for (const [path,items] of [...folders].sort(([a],[b])=>sort.compare(a,b))) {
-    const option = document.createElement('option');
-    option.value = path;
-    option.textContent = (path || 'Корень репозитория') + ' · ' + items.length;
-    $('folder').append(option);
+  for (const [key,min,max] of [['width',280,1040],['scale',60,150],['borderWidth',1,5]]) {
+    if (Number.isFinite(input[key])) result[key] = Math.max(min,Math.min(max,input[key]));
   }
-  $('folder').value = folder;
+  result.lang = input.lang === 'en' ? 'en' : 'ru';
+  result.layout = input.layout === 'vertical' ? 'vertical' : 'horizontal';
+  if (['oval','round','rounded','square'].includes(input.shape)) result.shape = input.shape;
+  result.shuffle = input.shuffle === true;
+  result.cover = input.cover === 'witch' ? witchCover : https(input.cover);
+  return result;
 }
 
-async function loadRepo() {
-  const token = ++request;
-  $('loadRepo').disabled = true;
-  $('repoStatus').textContent = 'Загружаю список с GitHub…';
+function standaloneUrl(address,settings) {
+  if (settings.cover.startsWith('data:') && settings.cover !== witchCover) return '';
+  const supplied = https(address);
+  if (!supplied) return '';
+  const target = new URL(supplied);
+  target.hash = '';
+  target.searchParams.set('ap',JSON.stringify({...settings,cover:settings.cover === witchCover ? 'witch' : settings.cover}));
+  return target.href.length <= iframeUrlLengthLimit ? target.href : '';
+}
+
+function iframeMarkup(address,settings) {
+  const url = address.replace(/[&"<>]/g,char=>({'&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;'})[char]);
+  const width = Math.max(360,Math.round(settings.width*settings.scale/100)+20);
+  const height = settings.layout === 'vertical' ? 640 : 480;
+  const title = settings.lang === 'en' ? 'Audio player' : 'Аудиоплеер';
+  return `<iframe src="${url}" title="${title}" width="${width}" height="${height}" style="display:block;max-width:100%;border:0;background:transparent;" allow="autoplay"></iframe>`;
+}
+
+function runStandalone(value) {
   try {
-    const selected = parseRepo($('repo').value);
-    const base = 'https://api.github.com/repos/'+segment(selected.owner)+'/'+segment(selected.repo);
-    let branch = selected.urlRef || selected.ref;
-    if (!branch) branch = (await github(base)).default_branch;
-    if (!branch) throw new Error('В репозитории пока нет файлов.');
-    const tree = await github(base+'/git/trees/'+segment(branch)+'?recursive=1');
-    if (tree.truncated) throw new Error('GitHub прислал неполный список. Добавьте прямые ссылки на нужные файлы.');
-    const found = new Map();
-    const prefix = 'https://raw.githubusercontent.com/'+segment(selected.owner)+'/'+segment(selected.repo)+'/'+segment(branch)+'/';
-    for (const entry of tree.tree || []) {
-      if (entry.type !== 'blob' || !audioPattern.test(entry.path)) continue;
-      const split = entry.path.lastIndexOf('/');
-      const path = split < 0 ? '' : entry.path.slice(0,split);
-      const name = entry.path.slice(split+1);
-      if (!found.has(path)) found.set(path,[]);
-      found.get(path).push({title:trackTitle(name),url:prefix+filePath(entry.path)});
-    }
-    if (token !== request) return;
-    if (!found.size) throw new Error('В репозитории пока нет поддерживаемых аудиофайлов.');
-    found.forEach(items=>items.sort((a,b)=>sort.compare(a.title,b.title)));
-    folders = found;
-    const asked = selected.folder || folder;
-    folder = found.has(asked) ? asked : [...found.keys()].sort(sort.compare)[0];
-    tracks = found.get(folder);
-    $('repoStatus').textContent = (selected.folder && selected.folder !== folder)
-      ? 'В указанной папке нет аудио. Выбрана первая папка с треками.'
-      : 'Папки и треки загружены.';
-    setFolderList();
-    apply();
-  } catch (error) {
-    if (token !== request) return;
-    $('repoStatus').textContent = error instanceof TypeError
-      ? 'Не удалось соединиться с GitHub. Можно добавить прямые ссылки.'
-      : error.message;
-  } finally {
-    if (token === request) $('loadRepo').disabled = false;
-  }
-}
-
-function currentConfig() {
-  const settings = {tracks,cover};
-  for (const key of ['lang','layout','shape','accent','text','muted','controls','panel','borderColor']) settings[key] = $(key).value;
-  settings.width = Number($('width').value);
-  settings.scale = Number($('scale').value);
-  settings.borderWidth = Number($('borderWidth').value);
-  settings.shuffle = $('shuffle').checked;
-  return settings;
-}
-
-function safeJSON(value) {
-  return JSON.stringify(value).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
-}
-
-function embedCode(settings) {
-  const key = widgetKey;
-  return `<div class="ap-root" data-ap-key="${key}">
-<style>
-${$('playerStyle').textContent.trim()}
-</style>
-<script>
-(() => {
-  const selector = '[data-ap-key="${key}"]';
-  const current = document.currentScript;
-  const root = current?.closest(selector) || [...document.querySelectorAll(selector)].find(node => !node.dataset.apMounted);
-  if (!root || root.dataset.apMounted) return;
-  root.dataset.apMounted = 'true';
-  const styles = root.querySelector('style');
-  (${mountAudioPlayer.toString()})(root,${safeJSON(settings)});
-  if (styles) root.prepend(styles);
-})();
-<\/script>
-</div>`;
-}
-
-function updateCode() {
-  $('code').value = tracks.length ? embedCode(config) : '';
-}
-
-function apply() {
-  config = currentConfig();
-  preview.update(config);
-  $('widthValue').value = config.width+' px';
-  $('scaleValue').value = config.scale+'%';
-  $('borderWidthValue').value = config.borderWidth.toLocaleString('ru-RU')+' px';
-  $('trackCount').textContent = 'Файлов: '+tracks.length;
-  $('status').textContent = '';
-  if ($('codeBox').open) updateCode();
-  try { localStorage.setItem(storageKey,JSON.stringify({repo:$('repo').value,folder,tracks,config:{...config,tracks:undefined}})); } catch {}
-}
-
-function checkExport() {
-  if (tracks.length) return true;
-  $('status').textContent = 'Сначала добавьте хотя бы один трек.';
-  return false;
-}
-
-async function copyCode() {
-  if (!checkExport()) return;
-  updateCode();
-  try {
-    await navigator.clipboard.writeText($('code').value);
-    $('status').textContent = 'Код скопирован.';
+    const config = readFrameConfig(value);
+    if (!config.tracks.length) throw new Error('Empty playlist');
+    mountAudioPlayer($('framePlayer'),config);
   } catch {
-    $('codeBox').open = true;
-    $('code').focus();
-    $('code').select();
-    let copied = false;
-    try { copied = Boolean(document.execCommand?.('copy')); } catch {}
-    $('status').textContent = copied ? 'Код скопирован.' : 'Код выделен. Нажмите Ctrl+C.';
+    $('frameMessage').hidden = false;
   }
 }
 
-function downloadPlayer() {
-  if (!checkExport()) return;
-  const code = '<!doctype html><html lang="'+config.lang+'"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audio Player</title><style>body{margin:0;background:transparent}</style><body>'+embedCode(config)+'</body></html>';
-  const url = URL.createObjectURL(new Blob([code],{type:'text/html;charset=utf-8'}));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'Genially_Audio_Player.html';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),2000);
-  $('status').textContent = 'HTML подготовлен к скачиванию.';
-}
+function runEditor() {
+  const storageKey = 'genially-audio-player-studio-v1';
+  const sort = new Intl.Collator('ru',{numeric:true,sensitivity:'base'});
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch {}
+  let tracks = Array.isArray(saved.tracks) ? saved.tracks.filter(t=>t && typeof t.title === 'string' && https(t.url)) : defaultTracks;
+  let folder = typeof saved.folder === 'string' ? saved.folder : '';
+  let folders = new Map([[folder,tracks]]);
+  const hasScale = Number.isFinite(saved.config?.scale);
+  let cover = safeCover(saved.config?.cover);
+  if (!hasScale && !cover) cover = witchCover;
+  let config = {...defaults,...saved.config,cover,tracks};
+  if (!hasScale) config.shape = 'oval';
+  let request = 0, imageRequest = 0;
+  const widgetKey = 'ap-' + Math.random().toString(36).slice(2,10);
+  let selectedCode = 'div';
 
-$('repo').value = typeof saved.repo === 'string' ? saved.repo : defaultRepo;
-for (const key of ['lang','layout','shape','accent','text','muted','controls','panel','width','scale','borderColor','borderWidth']) $(key).value = config[key];
-$('shuffle').checked = Boolean(config.shuffle);
-$('coverUrl').value = https(cover);
-setFolderList();
-config = currentConfig();
-const preview = mountAudioPlayer($('preview'),config);
-apply();
+  function parseRepo(value) {
+    const clean = https(value.trim());
+    if (!clean) throw new Error('Вставьте HTTPS-ссылку на репозиторий или папку GitHub.');
+    const url = new URL(clean);
+    if (url.hostname !== 'github.com') throw new Error('Нужна ссылка с github.com.');
+    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    const [owner, label, mode, ref, ...path] = parts;
+    const repo = label?.replace(/\.git$/i,'');
+    if (!owner || !repo || !/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo) || (mode && mode!=='tree')) {
+      throw new Error('Откройте репозиторий или нужную папку на GitHub и скопируйте адрес.');
+    }
+    return {owner,repo,ref,urlRef:url.searchParams.get('ref'),folder:path.join('/')};
+  }
 
-for (const key of ['lang','layout','shape','accent','text','muted','controls','panel','width','scale','borderColor','borderWidth','shuffle']) {
-  $(key).addEventListener('input',()=>{
-    if (key in presets.ice) $('preset').value = '';
+  const segment = value => encodeURIComponent(value).replace(/[!'()*]/g,char=>'%'+char.charCodeAt(0).toString(16).toUpperCase());
+  const filePath = path => path.split('/').map(segment).join('/');
+
+  async function github(url) {
+    const response = await fetch(url,{headers:{Accept:'application/vnd.github+json'}});
+    if ([403,429].includes(response.status)) throw new Error('GitHub ограничил запросы. Попробуйте позже или добавьте прямые ссылки.');
+    if (response.status === 404) throw new Error('GitHub не нашёл эту папку или репозиторий. Проверьте ссылку и открытый доступ.');
+    if (!response.ok) throw new Error('GitHub сейчас не отвечает.');
+    return response.json();
+  }
+
+  function setFolderList() {
+    $('folder').replaceChildren();
+    for (const [path,items] of [...folders].sort(([a],[b])=>sort.compare(a,b))) {
+      const option = document.createElement('option');
+      option.value = path;
+      option.textContent = (path || 'Корень репозитория') + ' · ' + items.length;
+      $('folder').append(option);
+    }
+    $('folder').value = folder;
+  }
+
+  async function loadRepo() {
+    const token = ++request;
+    $('loadRepo').disabled = true;
+    $('repoStatus').textContent = 'Загружаю список с GitHub…';
+    try {
+      const selected = parseRepo($('repo').value);
+      const base = 'https://api.github.com/repos/'+segment(selected.owner)+'/'+segment(selected.repo);
+      let branch = selected.urlRef || selected.ref;
+      if (!branch) branch = (await github(base)).default_branch;
+      if (!branch) throw new Error('В репозитории пока нет файлов.');
+      const tree = await github(base+'/git/trees/'+segment(branch)+'?recursive=1');
+      if (tree.truncated) throw new Error('GitHub прислал неполный список. Добавьте прямые ссылки на нужные файлы.');
+      const found = new Map();
+      const prefix = 'https://raw.githubusercontent.com/'+segment(selected.owner)+'/'+segment(selected.repo)+'/'+segment(branch)+'/';
+      for (const entry of tree.tree || []) {
+        if (entry.type !== 'blob' || !audioPattern.test(entry.path)) continue;
+        const split = entry.path.lastIndexOf('/');
+        const path = split < 0 ? '' : entry.path.slice(0,split);
+        const name = entry.path.slice(split+1);
+        if (!found.has(path)) found.set(path,[]);
+        found.get(path).push({title:trackTitle(name),url:prefix+filePath(entry.path)});
+      }
+      if (token !== request) return;
+      if (!found.size) throw new Error('В репозитории пока нет поддерживаемых аудиофайлов.');
+      found.forEach(items=>items.sort((a,b)=>sort.compare(a.title,b.title)));
+      folders = found;
+      const asked = selected.folder || folder;
+      folder = found.has(asked) ? asked : [...found.keys()].sort(sort.compare)[0];
+      tracks = found.get(folder);
+      $('repoStatus').textContent = (selected.folder && selected.folder !== folder)
+        ? 'В указанной папке нет аудио. Выбрана первая папка с треками.'
+        : 'Папки и треки загружены.';
+      setFolderList();
+      apply();
+    } catch (error) {
+      if (token !== request) return;
+      $('repoStatus').textContent = error instanceof TypeError
+        ? 'Не удалось соединиться с GitHub. Можно добавить прямые ссылки.'
+        : error.message;
+    } finally {
+      if (token === request) $('loadRepo').disabled = false;
+    }
+  }
+
+  function currentConfig() {
+    const settings = {tracks,cover};
+    for (const key of ['lang','layout','shape','accent','text','muted','controls','panel','borderColor']) settings[key] = $(key).value;
+    settings.width = Number($('width').value);
+    settings.scale = Number($('scale').value);
+    settings.borderWidth = Number($('borderWidth').value);
+    settings.shuffle = $('shuffle').checked;
+    return settings;
+  }
+
+  function safeJSON(value) {
+    return JSON.stringify(value).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
+  }
+
+  function embedCode(settings) {
+    const key = widgetKey;
+    return `<div class="ap-root" data-ap-key="${key}">
+  <style>
+  ${$('playerStyle').textContent.trim()}
+  </style>
+  <script>
+  (() => {
+    const selector = '[data-ap-key="${key}"]';
+    const current = document.currentScript;
+    const root = current?.closest(selector) || [...document.querySelectorAll(selector)].find(node => !node.dataset.apMounted);
+    if (!root || root.dataset.apMounted) return;
+    root.dataset.apMounted = 'true';
+    const styles = root.querySelector('style');
+    (${mountAudioPlayer.toString()})(root,${safeJSON(settings)});
+    if (styles) root.prepend(styles);
+  })();
+  <\/script>
+  </div>`;
+  }
+
+  function getIframeSource() {
+    const manual = $('playerUrl').value.trim();
+    return manual ? https(manual) : standaloneUrl(location.href,config);
+  }
+
+  function updateCode() {
+    if (!tracks.length) {
+      $('code').value = '';
+      return;
+    }
+    const source = selectedCode === 'iframe' ? getIframeSource() : '';
+    $('code').value = selectedCode === 'div' ? embedCode(config) : source ? iframeMarkup(source,config) : '';
+  }
+
+  function apply() {
+    config = currentConfig();
+    preview.update(config);
+    $('widthValue').value = config.width+' px';
+    $('scaleValue').value = config.scale+'%';
+    $('borderWidthValue').value = config.borderWidth.toLocaleString('ru-RU')+' px';
+    $('trackCount').textContent = 'Файлов: '+tracks.length;
+    $('status').textContent = '';
+    if ($('codeBox').open) updateCode();
+    try { localStorage.setItem(storageKey,JSON.stringify({repo:$('repo').value,folder,tracks,config:{...config,tracks:undefined}})); } catch {}
+  }
+
+  function checkExport() {
+    if (tracks.length) return true;
+    $('status').textContent = 'Сначала добавьте хотя бы один трек.';
+    return false;
+  }
+
+  async function copyCode(format) {
+    if (!checkExport()) return;
+    if (format === 'iframe' && !getIframeSource()) {
+      $('iframeOptions').open = true;
+      $('playerUrl').focus();
+      $('status').textContent = $('playerUrl').value.trim()
+        ? 'Введите действительную HTTPS-ссылку на опубликованный плеер.'
+        : 'Скачайте HTML плеера, опубликуйте player.html и вставьте ссылку на него в поле ниже.';
+      return;
+    }
+    selectedCode = format;
+    updateCode();
+    try {
+      await navigator.clipboard.writeText($('code').value);
+      $('status').textContent = 'Код скопирован.';
+    } catch {
+      $('codeBox').open = true;
+      $('code').focus();
+      $('code').select();
+      let copied = false;
+      try { copied = Boolean(document.execCommand?.('copy')); } catch {}
+      $('status').textContent = copied ? 'Код скопирован.' : 'Код выделен. Нажмите Ctrl+C.';
+    }
+  }
+
+  function downloadPlayer() {
+    if (!checkExport()) return;
+    const code = '<!doctype html><html lang="'+config.lang+'"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audio Player</title><style>body{margin:0;padding:10px;background:transparent}</style><body>'+embedCode(config)+'</body></html>';
+    const url = URL.createObjectURL(new Blob([code],{type:'text/html;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'player.html';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    $('status').textContent = 'HTML подготовлен к скачиванию.';
+  }
+
+  $('repo').value = typeof saved.repo === 'string' ? saved.repo : defaultRepo;
+  for (const key of ['lang','layout','shape','accent','text','muted','controls','panel','width','scale','borderColor','borderWidth']) $(key).value = config[key];
+  $('shuffle').checked = Boolean(config.shuffle);
+  $('coverUrl').value = https(cover);
+  setFolderList();
+  config = currentConfig();
+  const preview = mountAudioPlayer($('preview'),config);
+  apply();
+
+  for (const key of ['lang','layout','shape','accent','text','muted','controls','panel','width','scale','borderColor','borderWidth','shuffle']) {
+    $(key).addEventListener('input',()=>{
+      if (key in presets.ice) $('preset').value = '';
+      apply();
+    });
+  }
+
+  $('preset').addEventListener('change',()=>{
+    const colors = presets[$('preset').value];
+    if (!colors) return;
+    for (const [key,value] of Object.entries(colors)) $(key).value = value;
     apply();
   });
+  $('folder').addEventListener('change',()=>{
+    folder = $('folder').value;
+    tracks = folders.get(folder) || [];
+    apply();
+  });
+  $('loadRepo').addEventListener('click',loadRepo);
+  $('repo').addEventListener('input',()=>{
+    request++;
+    $('loadRepo').disabled = false;
+    $('repoStatus').textContent = '';
+  });
+  $('applyLinks').addEventListener('click',()=>{
+    const raw = $('links').value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+    const parsed = raw.map(line=>{
+      const separator = line.indexOf('|');
+      const url = https(separator<0 ? line : line.slice(separator+1).trim());
+      if (!url) return null;
+      const basename = new URL(url).pathname.split('/').pop();
+      let name = basename || 'Audio';
+      try { name = decodeURIComponent(name); } catch {}
+      const explicit = separator<0 ? '' : line.slice(0,separator).trim();
+      return {title:explicit || trackTitle(name),url};
+    });
+    if (!raw.length || parsed.some(item=>!item)) {
+      $('repoStatus').textContent = 'Укажите действительную HTTPS-ссылку в каждой строке.';
+      return;
+    }
+    request++;
+    $('loadRepo').disabled = false;
+    folder = 'Прямые ссылки';
+    tracks = parsed;
+    folders.set(folder,tracks);
+    setFolderList();
+    $('repoStatus').textContent = 'Используются ссылки из вашего списка.';
+    apply();
+  });
+  $('ground').addEventListener('change',()=>{$('previewBody').dataset.ground = $('ground').value;});
+  $('coverUrl').addEventListener('change',()=>{
+    imageRequest++;
+    const candidate = $('coverUrl').value.trim();
+    if (candidate && !https(candidate)) {
+      $('status').textContent = 'Для обложки нужна прямая HTTPS-ссылка.';
+      return;
+    }
+    cover = https(candidate);
+    apply();
+  });
+  $('chooseCover').addEventListener('click',()=>$('coverFile').click());
+  $('coverFile').addEventListener('change',()=>{
+    const file = $('coverFile').files[0];
+    $('coverFile').value = '';
+    if (!file) return;
+    const token = ++imageRequest;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = ()=>{
+      URL.revokeObjectURL(url);
+      if (token !== imageRequest) return;
+      try {
+        const resize = Math.min(1,600/Math.max(img.naturalWidth,img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1,Math.round(img.naturalWidth*resize));
+        canvas.height = Math.max(1,Math.round(img.naturalHeight*resize));
+        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+        cover = canvas.toDataURL('image/webp',.86);
+        $('coverUrl').value = '';
+        apply();
+        $('status').textContent = 'Обложка добавлена в предпросмотр и код плеера.';
+      } catch { $('status').textContent = 'Не удалось обработать картинку.'; }
+    };
+    img.onerror = ()=>{
+      URL.revokeObjectURL(url);
+      if (token === imageRequest) $('status').textContent = 'Не удалось открыть картинку.';
+    };
+    img.src = url;
+  });
+  $('witchCover').addEventListener('click',()=>{
+    imageRequest++;
+    cover = witchCover;
+    $('coverUrl').value = '';
+    apply();
+  });
+  $('removeCover').addEventListener('click',()=>{
+    imageRequest++;
+    cover = '';
+    $('coverUrl').value = '';
+    apply();
+  });
+  $('copy').addEventListener('click',()=>copyCode('div'));
+  $('copyFrame').addEventListener('click',()=>copyCode('iframe'));
+  $('download').addEventListener('click',downloadPlayer);
+  $('codeBox').addEventListener('toggle',()=>{if ($('codeBox').open) updateCode();});
 }
 
-$('preset').addEventListener('change',()=>{
-  const colors = presets[$('preset').value];
-  if (!colors) return;
-  for (const [key,value] of Object.entries(colors)) $(key).value = value;
-  apply();
-});
-$('folder').addEventListener('change',()=>{
-  folder = $('folder').value;
-  tracks = folders.get(folder) || [];
-  apply();
-});
-$('loadRepo').addEventListener('click',loadRepo);
-$('repo').addEventListener('input',()=>{
-  request++;
-  $('loadRepo').disabled = false;
-  $('repoStatus').textContent = '';
-});
-$('applyLinks').addEventListener('click',()=>{
-  const raw = $('links').value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
-  const parsed = raw.map(line=>{
-    const separator = line.indexOf('|');
-    const url = https(separator<0 ? line : line.slice(separator+1).trim());
-    if (!url) return null;
-    const basename = new URL(url).pathname.split('/').pop();
-    let name = basename || 'Audio';
-    try { name = decodeURIComponent(name); } catch {}
-    const explicit = separator<0 ? '' : line.slice(0,separator).trim();
-    return {title:explicit || trackTitle(name),url};
-  });
-  if (!raw.length || parsed.some(item=>!item)) {
-    $('repoStatus').textContent = 'Укажите действительную HTTPS-ссылку в каждой строке.';
-    return;
-  }
-  request++;
-  $('loadRepo').disabled = false;
-  folder = 'Прямые ссылки';
-  tracks = parsed;
-  folders.set(folder,tracks);
-  setFolderList();
-  $('repoStatus').textContent = 'Используются ссылки из вашего списка.';
-  apply();
-});
-$('ground').addEventListener('change',()=>{$('previewBody').dataset.ground = $('ground').value;});
-$('coverUrl').addEventListener('change',()=>{
-  imageRequest++;
-  const candidate = $('coverUrl').value.trim();
-  if (candidate && !https(candidate)) {
-    $('status').textContent = 'Для обложки нужна прямая HTTPS-ссылка.';
-    return;
-  }
-  cover = https(candidate);
-  apply();
-});
-$('chooseCover').addEventListener('click',()=>$('coverFile').click());
-$('coverFile').addEventListener('change',()=>{
-  const file = $('coverFile').files[0];
-  $('coverFile').value = '';
-  if (!file) return;
-  const token = ++imageRequest;
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = ()=>{
-    URL.revokeObjectURL(url);
-    if (token !== imageRequest) return;
-    try {
-      const resize = Math.min(1,600/Math.max(img.naturalWidth,img.naturalHeight));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1,Math.round(img.naturalWidth*resize));
-      canvas.height = Math.max(1,Math.round(img.naturalHeight*resize));
-      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-      cover = canvas.toDataURL('image/webp',.86);
-      $('coverUrl').value = '';
-      apply();
-      $('status').textContent = 'Обложка добавлена в предпросмотр и код плеера.';
-    } catch { $('status').textContent = 'Не удалось обработать картинку.'; }
-  };
-  img.onerror = ()=>{
-    URL.revokeObjectURL(url);
-    if (token === imageRequest) $('status').textContent = 'Не удалось открыть картинку.';
-  };
-  img.src = url;
-});
-$('witchCover').addEventListener('click',()=>{
-  imageRequest++;
-  cover = witchCover;
-  $('coverUrl').value = '';
-  apply();
-});
-$('removeCover').addEventListener('click',()=>{
-  imageRequest++;
-  cover = '';
-  $('coverUrl').value = '';
-  apply();
-});
-$('copy').addEventListener('click',copyCode);
-$('download').addEventListener('click',downloadPlayer);
-$('codeBox').addEventListener('toggle',()=>{if ($('codeBox').open) updateCode();});
+const frameParams = new URLSearchParams(location.search);
+if (frameParams.has('ap')) runStandalone(frameParams.get('ap'));
+else runEditor();
 </script>
 </body>
 </html>
